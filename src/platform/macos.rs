@@ -85,6 +85,13 @@ fn get_all_windows_cg() -> Vec<WindowInfo> {
     windows
 }
 
+// CGWindow dictionaries can carry a present key whose value is NULL — most
+// commonly kCGWindowName, which the window server returns as NULL for windows
+// owned by other processes when Screen Recording permission has not been
+// granted. core-foundation's wrap_under_get_rule panics on a NULL pointer
+// ("Attempted to create a NULL object."), and because get_all_windows_cg walks
+// *every* window on the system, a single such window aborted the whole
+// screenshot. Treat a NULL value as an absent key instead.
 fn get_string_from_dict(dict: &core_foundation::dictionary::CFDictionary<core_foundation::string::CFString, *const std::ffi::c_void>, key: &str) -> Option<String> {
     use core_foundation::string::CFString;
     use core_foundation::base::TCFType;
@@ -92,6 +99,9 @@ fn get_string_from_dict(dict: &core_foundation::dictionary::CFDictionary<core_fo
     let cf_key = CFString::new(key);
     unsafe {
         if let Some(value) = dict.find(cf_key) {
+            if (*value).is_null() {
+                return None;
+            }
             let cf_str: CFString = CFString::wrap_under_get_rule(*value as *const _);
             Some(cf_str.to_string())
         } else {
@@ -108,6 +118,9 @@ fn get_number_from_dict(dict: &core_foundation::dictionary::CFDictionary<core_fo
     let cf_key = CFString::new(key);
     unsafe {
         if let Some(value) = dict.find(cf_key) {
+            if (*value).is_null() {
+                return None;
+            }
             let cf_num: CFNumber = CFNumber::wrap_under_get_rule(*value as *const _);
             cf_num.to_i64()
         } else {
@@ -124,6 +137,9 @@ fn get_bounds_from_dict(dict: &core_foundation::dictionary::CFDictionary<core_fo
     let cf_key = CFString::new("kCGWindowBounds");
     unsafe {
         if let Some(bounds_ref) = dict.find(cf_key) {
+            if (*bounds_ref).is_null() {
+                return (0.0, 0.0, 0.0, 0.0);
+            }
             let bounds_dict: CFDictionary<CFString, *const std::ffi::c_void> =
                 CFDictionary::wrap_under_get_rule(*bounds_ref as *const _);
 
